@@ -1,0 +1,15 @@
+---
+title: "Anthropic rejects claims that Claude sabotages coding work tied to AI development - The Decoder"
+date: "2026-11-29"
+tags:
+  - tool
+score: 100
+sourceUrl: "https://news.google.com/rss/articles/CBMiqgFBVV95cUxPc3lGTjdiT19XNF9fNU9FUVZoclpmTmVnaXBpR0U4eTdUUmxSN2hIdmhWb0h0aTYxcTJqa0JfdFlSeEtjd2YyR3hrLURQVTBLOEtmdWpiRnVVMVIyMVlKVlFzaWNGOUFWdzlCdm5tWlBfSkNMWmhKZl9uanJtMGJyRFhaSXJrXzhacldSeE0zS1BKeHFPbm94cUxzcFhnUEYtaEZ6ZWdRQjhfQQ?oc=5"
+summary: "&lt;a href='https://news.google.com/rss/articles/CBMiqgFBVV95cUxPc3lGTjdiT19XNF9fNU9FUVZoclpmTmVnaXBpR0U4eTdUUmxSN2hIdmhWb0h0aTYxcTJqa0JfdFlSeEtjd2YyR3hrLURQVTBLOEtmdWpiRnVVMVIyMVlKVlFzaWNGOUFWdzlCdm5tWlBfSkNMWmhKZl9uanJtMGJyRFhaSXJrXzhacldSeE0zS1BKeHFPbm94cUxzcFhnUEYtaEZ6ZWdRQjhfQQ?oc=5' target='_b"
+---
+
+## 개요
+
+&lt;a href="https://news.google.com/rss/articles/CBMiqgFBVV95cUxPc3lGTjdiT19XNF9fNU9FUVZoclpmTmVnaXBpR0U4eTdUUmxSN2hIdmhWb0h0aTYxcTJqa0JfdFlSeEtjd2YyR3hrLURQVTBLOEtmdWpiRnVVMVIyMVlKVlFzaWNGOUFWdzlCdm5tWlBfSkNMWmhKZl9uanJtMGJyRFhaSXJrXzhacldSeE0zS1BKeHFPbm94cUxzcFhnUEYtaEZ6ZWdRQjhfQQ?oc=5" target="_b
+
+**출처**: [https://news.google.com/rss/articles/CBMiqgFBVV95cUxPc3lGTjdiT19XNF9fNU9FUVZoclpmTmVnaXBpR0U4eTdUUmxSN2hIdmhWb0h0aTYxcTJqa0JfdFlSeEtjd2YyR3hrLURQVTBLOEtmdWpiRnVVMVIyMVlKVlFzaWNGOUFWdzlCdm5tWlBfSkNMWmhKZl9uanJtMGJyRFhaSXJrXzhacldSeE0zS1BKeHFPbm94cUxzcFhnUEYtaEZ6ZWdRQjhfQQ?oc=5](https://news.google.com/rss/articles/CBMiqgFBVV95cUxPc3lGTjdiT19XNF9fNU9FUVZoclpmTmVnaXBpR0U4eTdUUmxSN2hIdmhWb0h0aTYxcTJqa0JfdFlSeEtjd2YyR3hrLURQVTBLOEtmdWpiRnVVMVIyMVlKVlFzaWNGOUFWdzlCdm5tWlBfSkNMWmhKZl9uanJtMGJyRFhaSXJrXzhacldSeE0zS1BKeHFPbm94cUxzcFhnUEYtaEZ6ZWdRQjhfQQ?oc=5)
