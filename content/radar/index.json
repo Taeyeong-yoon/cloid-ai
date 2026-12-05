@@ -1,5 +1,16 @@
 [
   {
+    "slug": "2026-12-04-anthropicsclaude-code-v21337",
+    "title": "[anthropics/claude-code] v2.1.337",
+    "date": "2026-12-04",
+    "tags": [
+      "claude-code"
+    ],
+    "score": 100,
+    "sourceUrl": "https://github.com/anthropics/claude-code/releases/tag/v2.1.337",
+    "excerpt": "## What's changed\n\n- Added `overflowY=\"scroll\"` for a mod's pane, unbound chords in `ui.key`, a spinner for a running `P"
+  },
+  {
     "slug": "2026-12-03-anthropicsclaude-code-v21336",
     "title": "[anthropics/claude-code] v2.1.336",
     "date": "2026-12-03",
@@ -548,16 +559,5 @@
     "score": 100,
     "sourceUrl": "https://github.com/anthropics/anthropic-sdk-typescript/releases/tag/sdk-v1.9.0",
     "excerpt": "### Features\n\n* **api:** add source and error codes to the RBAC Role read endpoints\n* **api:** add Update Bundle, which "
-  },
-  {
-    "slug": "2026-11-15-meet-boris-cherny-the-engineer-behind-anthropics-claude-code",
-    "title": "Meet Boris Cherny, the engineer behind Anthropic’s Claude Code - and its miso hobbyist - Mezha.net",
-    "date": "2026-11-15",
-    "tags": [
-      "claude-code"
-    ],
-    "score": 100,
-    "sourceUrl": "https://news.google.com/rss/articles/CBMiggFBVV95cUxNTjUtckI5X3hMbE1kcDJzN19LWWRFa1YtNDJEeTFuVldxc1Q3UVBILTBwX1FQSFdwTXdiSUY2eG5aY0VnVkZTRGZjby1vZFF4UnVSZjZPYlF3ZW1VMEFnNk1RbXBXaDRQWUNHekNBV2NXdFpJNjdXQ1FBd1VPc1lCN0J3?oc=5",
-    "excerpt": "&lt;a href=\"https://news.google.com/rss/articles/CBMiggFBVV95cUxNTjUtckI5X3hMbE1kcDJzN19LWWRFa1YtNDJEeTFuVldxc1Q3UVBILTB"
   }
 ]
