@@ -1,14 +1,5 @@
 import { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: [
-      {
-        userAgent: "*",
-        allow: "/",
-        disallow: ["/api/", "/account/", "/auth/"],
-      },
-    ],
-    sitemap: "https://cloid.ai/sitemap.xml",
-  };
+  return { rules: [{ userAgent: "*", allow: "/" }], sitemap: "https://cloid.ai/sitemap.xml" };
 }

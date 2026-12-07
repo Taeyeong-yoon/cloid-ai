@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Next.js 15: production builds use Webpack by default (Turbopack panics on Korean paths)
+  async rewrites() {
+    return [{ source: "/studio", destination: "/studio/index.html" }];
+  },
 };
 
 export default nextConfig;
