@@ -1,11 +1,11 @@
 {
-  "name": "CLOID.AI",
+  "name": "CLOID Studio",
   "short_name": "CLOID",
-  "description": "AI Learning & Practice Portal",
+  "description": "그림과 대사로 만드는 말하는 AI 영상",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f1117",
-  "theme_color": "#8B5CF6",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
   "icons": [
     {
       "src": "/favicon.svg",

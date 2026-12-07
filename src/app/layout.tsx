@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
-const title = "CLOID Studio – 그림과 대사로 만드는 말하는 AI 영상";
+const title = "CLOID Studio · 그림이 말을 겁니다";
 const description =
   "첫 장면 그림과 대사 한 줄을 넣으면 인물이 그 말을 하는 영상을 만듭니다. 받아쓰기로 대사를 검증하고, 같은 장면을 여러 언어판으로 만듭니다. 곧 오픈합니다.";
 
