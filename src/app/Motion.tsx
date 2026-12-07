@@ -93,3 +93,27 @@ export function Batch() {
     </div>
   );
 }
+
+const WALL = ["ep05-04", "ep03-02", "ep09-04", "ja-offer", "ep06-06", "ep10-03", "ep07-01", "ep08-05", "ep02-05", "ja-request", "zh-compare", "ja-compare"];
+
+function Tile({ id }: { id: string }) {
+  const [on, setOn] = useState(false);
+  return (
+    <div className="tile" onMouseEnter={() => setOn(true)} onMouseLeave={() => setOn(false)}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`/demo/${id}.jpg`} alt="" loading="lazy" />
+      {on && <video src={`/demo/${id}.mp4`} autoPlay muted loop playsInline />}
+    </div>
+  );
+}
+
+/** 여러 편의 장면이 두 줄로 반대 방향으로 흐른다. 올리면 그 영상이 재생된다. */
+export function Wall() {
+  const a = WALL.slice(0, 6), b = WALL.slice(6);
+  return (
+    <div className="wall" aria-label="여러 편에서 만든 영상 장면">
+      <div className="lane">{[...a, ...a, ...a].map((id, n) => <Tile key={n} id={id} />)}</div>
+      <div className="lane rev">{[...b, ...b, ...b].map((id, n) => <Tile key={n} id={id} />)}</div>
+    </div>
+  );
+}

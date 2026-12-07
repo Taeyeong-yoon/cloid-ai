@@ -4,9 +4,13 @@ import { useEffect, useState } from "react";
 
 const CLIPS = [
   { id: "ja-compare", lang: "日本語", line: "りんごと みかんと、どちらが 高いですか。" },
+  { id: "ep05-04", lang: "日本語", line: "この 本、読んだ ことが ありますか。とても おもしろいですよ。" },
   { id: "zh-compare", lang: "中文", line: "苹果和橘子，哪个更贵？" },
-  { id: "ja-offer", lang: "日本語", line: "あ、たいやきですね。ひとつ 食べて みませんか。" },
-  { id: "ja-request", lang: "日本語", line: "アイスコーヒーを たのんだのに、ホットが 来ました。" },
+  { id: "ep08-05", lang: "日本語", line: "この 青い カーテン、どう 思いますか。" },
+  { id: "ep09-04", lang: "日本語", line: "これから カレーを 作ります。料理は とくいですか。" },
+  { id: "ep06-06", lang: "日本語", line: "おなかが すきましたね。フードコートは どこか 知って いますか。" },
+  { id: "ep10-03", lang: "日本語", line: "スリッパは 何足 ありますか。" },
+  { id: "ep02-05", lang: "日本語", line: "にもつが 多いですね。手伝いましょうか。" },
 ];
 
 export default function Hero() {

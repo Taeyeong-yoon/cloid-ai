@@ -1,5 +1,5 @@
 import Hero from "./Hero";
-import { Batch, Count, Langs, Reveal, Verify } from "./Motion";
+import { Batch, Count, Langs, Reveal, Verify, Wall } from "./Motion";
 
 const TICKER = ["日本語", "中文", "English", "한국어", "말하기 시험", "회화 교재", "면접 연습", "발음 훈련"];
 
@@ -88,20 +88,30 @@ export default function Home() {
           </Reveal>
         </section>
 
-        <section className="wrap sec" id="made">
+        <section className="sec" id="made">
+          <div className="wrap">
+            <Reveal>
+              <p className="kicker">만든 것</p>
+              <h2>열 편의 이야기, 열 명의 인물</h2>
+            </Reveal>
+          </div>
+          <Reveal delay={120}>
+            <Wall />
+          </Reveal>
+          <div className="wrap">
           <Reveal>
-            <p className="kicker">만든 것</p>
             <div className="big">
               <div><b><Count to={10} /></b><span>편</span></div>
               <div><b><Count to={160} /></b><span>문항</span></div>
             </div>
             <div className="madeFoot">
-              <p>일본어 말하기 시험 앱 「이누짱」의 영상 흐름형 테스트를 이 방식으로 만들었습니다. 이 페이지의 영상은 그중 1편의 일부입니다.</p>
+              <p>일본어 말하기 시험 앱 「이누짱」의 영상 흐름형 테스트를 이 방식으로 만들었습니다. 이 페이지의 영상은 그중 일부입니다.</p>
               <a className="cta dark" href="https://play.google.com/store/apps/details?id=com.inuchan.sjpt" target="_blank" rel="noopener noreferrer">
                 Google Play에서 이누짱 보기<span aria-hidden="true">→</span>
               </a>
             </div>
           </Reveal>
+          </div>
         </section>
       </main>
 
