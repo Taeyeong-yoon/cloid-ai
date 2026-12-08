@@ -199,7 +199,7 @@ dialog::backdrop{background:rgba(4,4,8,.7)}
   <div class="conn" id="conn"><span class="dot"></span><span class="tx">확인 중</span></div>
 </div></header>
 <main id="view"></main>
-<div id="toasts" aria-live="polite"></div>
+<div id="live" hidden style="position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:10px;padding:11px 18px;background:#141414;border:1px solid #2c2c2c;color:var(--soft);font-size:13px;min-width:300px"></div><div id="toasts" aria-live="polite"></div>
 <dialog id="dlg"><form method="dialog"><div class="dh" id="dh"></div><div class="db" id="db"></div><div class="df"><button class="btn" value="x">닫기</button><button class="btn p" value="ok" id="dok">확인</button></div></form></dialog>
 <script>
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -263,14 +263,16 @@ async function get(u){const p=new URL(u,location.origin),k=p.pathname;
   if(k==='/api/jobs'){let fresh=null;
     for(const j of ld(LJ)){if(j.state!=='run')continue;
       if(Date.now()-j.t0>25*60*1000){upd(j.id,{state:'fail',msg:'25분 안에 끝나지 않았습니다'});continue}
+      {const el=Math.round((Date.now()-j.t0)/1000),pct=Math.min(96,Math.round(el/(90+j.sec*20)*100));upd(j.id,{pct,msg:'생성 중 · '+pct+'% · '+el+'초 경과'})}
       if(j.next&&Date.now()<j.next)continue;upd(j.id,{next:Date.now()+8000});
       try{const r=await gapi('GET','?id='+encodeURIComponent(j.id));
         if(r.status==='succeeded'&&r.url){upd(j.id,{state:'done',msg:'완성'});fresh={url:r.url,poster:j.poster,line:j.line,lang:j.lang,sec:j.sec,tag:'내가 만든 영상',at:Date.now()};sv(LL,[fresh].concat(myLib()).slice(0,40))}
-        else if(['failed','cancelled','expired'].includes(r.status))upd(j.id,{state:'fail',msg:r.error||'생성 실패'});
-        else upd(j.id,{msg:'생성 중 · '+Math.round((Date.now()-j.t0)/1000)+'초 경과'})
+        else if(['failed','cancelled','expired'].includes(r.status))upd(j.id,{state:'fail',msg:r.error||'생성 실패'})
       }catch(e){if(/비밀번호|잠겼/.test(e.message))upd(j.id,{state:'fail',msg:e.message})}}
     pump();
-    if(fresh)setTimeout(()=>{if(route.v==='create'){const t=($('#ln')||{}).value||'';create($('#view')).then(()=>{if($('#ln'))$('#ln').value=t})}if(!$('#dlg').open&&!Q.length&&!ld(LJ).some(j=>j.state==='run'))showClip(fresh)},400);
+    {const all=ld(LJ),run=all.filter(j=>j.state==='run'),wait=all.filter(j=>j.state==='wait').length,h=$('#live');
+      if(h){h.hidden=!(run.length||wait);if(run.length||wait){const p=run.length?Math.round(run.reduce((a,j)=>a+(j.pct||0),0)/run.length):0;h.innerHTML=`<span class="dot run"></span>지금 만드는 중 ${run.length}개${wait?' · 대기 '+wait+'개':''} · <b style="color:var(--ink)">${p}%</b><div class="bar" style="flex:1;min-width:120px;max-width:320px"><i style="width:${p}%"></i></div>`}}}
+    if(fresh)setTimeout(()=>{if(route.v==='create'){const t=($('#ln')||{}).value||'';create($('#view')).then(()=>{if($('#ln'))$('#ln').value=t})}if(!$('#dlg').open)showClip(fresh)},400);
     return{jobs:ld(LJ).map(({poster,next,...r})=>r)}}
   return{}}
 async function post(u,b){
@@ -422,7 +424,7 @@ addEventListener('keydown',e=>{if(route.v!=='ws'||!E||e.target.matches('input,te
 
 /* 작업·사용량·설정 */
 function jobsView(V){V.innerHTML=`<div class="page"><div style="display:flex;align-items:end;gap:12px"><div><h2>작업</h2><p class="sub" style="margin:0">생성, 검사, 가져오기가 여기에 줄을 섭니다. 이 화면을 닫아도 스튜디오가 켜져 있는 동안 계속 돕니다.</p></div><div style="flex:1"></div><button class="btn" id="jc">끝난 작업 지우기</button></div>
-  <div class="tb" style="margin-top:24px">${jobs.length?`<table><tr><th>시각</th><th>대상</th><th>작업</th><th>상태</th><th>내용</th><th></th></tr>${jobs.slice().reverse().map(j=>`<tr><td style="color:var(--mute)">${esc(j.at)}</td><td>${j.ep==='library'?'단건':epNo(j.ep)+'편'} ${LG(j.lang)} ${j.no?j.no+'번':''}</td><td>${KIND[j.kind]}${j.tries>1?' · '+j.tries+'번째':''}</td><td><span class="badge ${j.state==='done'?'ok':j.state==='fail'?'mismatch':'unchecked'}"><span class="dot ${j.state==='run'?'run':j.state==='done'?'ok':j.state==='fail'?'mismatch':'unchecked'}"></span>${JS[j.state]}</span></td><td style="overflow-wrap:anywhere;color:var(--soft)">${esc(j.msg)}</td><td>${j.state==='wait'?`<button class="btn sm" data-cancel="${j.id}">취소</button>`:''}</td></tr>`).join('')}</table>`:'<div class="empty"><b>아직 작업이 없습니다</b>프로젝트에서 문항을 골라 생성하거나 검사해 보세요.</div>'}</div></div>`;
+  <div class="tb" style="margin-top:24px">${jobs.length?`<table><tr><th>시각</th><th>대상</th><th>작업</th><th>상태</th><th>내용</th><th></th></tr>${jobs.slice().reverse().map(j=>`<tr><td style="color:var(--mute)">${esc(j.at)}</td><td>${j.ep==='library'?'단건':epNo(j.ep)+'편'} ${LG(j.lang)} ${j.no?j.no+'번':''}</td><td>${KIND[j.kind]}${j.tries>1?' · '+j.tries+'번째':''}</td><td><span class="badge ${j.state==='done'?'ok':j.state==='fail'?'mismatch':'unchecked'}"><span class="dot ${j.state==='run'?'run':j.state==='done'?'ok':j.state==='fail'?'mismatch':'unchecked'}"></span>${JS[j.state]}</span></td><td style="overflow-wrap:anywhere;color:var(--soft)">${esc(j.msg)}${j.state==="run"&&j.pct!=null?`<div class="bar" style="margin-top:7px;max-width:260px"><i style="width:${j.pct}%"></i></div>`:""}</td><td>${j.state==='wait'?`<button class="btn sm" data-cancel="${j.id}">취소</button>`:''}</td></tr>`).join('')}</table>`:'<div class="empty"><b>아직 작업이 없습니다</b>프로젝트에서 문항을 골라 생성하거나 검사해 보세요.</div>'}</div></div>`;
   $('#jc').onclick=async()=>{await post('/api/job/clear',{});tick(true)};$$('[data-cancel]').forEach(b=>b.onclick=async()=>{await post('/api/job/cancel',{id:b.dataset.cancel});tick(true)})}
 function cost(V){const s=O.settings,tot=O.cost.reduce((a,c)=>a+c.usd,0),sec=O.cost.reduce((a,c)=>a+c.sec,0);
   V.innerHTML=`<div class="page"><h2>사용량</h2><p class="sub">이 스튜디오로 직접 생성한 영상만 셉니다. 금액은 초당 단가로 계산한 추정값이고, 실제 청구는 모델 회사의 명세를 따릅니다.</p>
