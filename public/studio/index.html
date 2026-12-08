@@ -295,6 +295,41 @@ async function post(u,b){
     if(!src)throw new Error('첫 장면 그림을 다시 골라 주세요');
     enqueue([{image:await shrink(src,1280,.9),poster:await shrink(src,360,.72),line:b.line.trim(),lang:b.lang,sec:b.sec}]);return{ok:1}}
   catch(e){toast(e.message,true);return null}}
+/* 제작 현황: 계정에서 돌아가는 작업을 그대로 보여 준다(이 화면에서 시작하지 않은 것도). 만들기 화면의 "최근 영상" 위에 놓인다. */
+let LV=null,lvAt=0,lvBusy=false;
+document.head.insertAdjacentHTML('beforeend',`<style>
+@keyframes lvsweep{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}@keyframes lvspin{to{transform:rotate(360deg)}}@keyframes lvin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#lv .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.lvc{position:relative;aspect-ratio:16/9;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:#101010;animation:lvin .4s both;padding:0;display:block;width:100%;color:inherit;text-align:left}
+.lvc video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lvc.run{border-color:rgba(200,255,77,.35)}.lvc.run:before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(200,255,77,.13) 50%,transparent 70%);animation:lvsweep 1.6s linear infinite}
+.lvc .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px}
+.lvc .ring{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.1);border-top-color:#c8ff4d;animation:lvspin .9s linear infinite}
+.lvc .pc{font-size:26px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}.lvc .st{font-size:12px;color:var(--soft)}
+.lvc .bar{position:absolute;left:0;right:0;bottom:0;border-radius:0}.lvc .bar i{transition:width 1s linear}
+.lvc .cap{position:absolute;inset:auto 0 0 0;padding:26px 11px 9px;background:linear-gradient(transparent,rgba(5,5,10,.92));font-size:12px;color:var(--soft);display:flex;gap:8px;align-items:center}
+.lvc .new{position:absolute;left:9px;top:9px;background:#c8ff4d;color:#0a0a0a;font-size:11px;font-weight:800;padding:3px 7px;border-radius:2px}
+.lvc.fail .mid{color:#ff7a6b;font-size:13px}
+@media (prefers-reduced-motion:reduce){.lvc.run:before,.lvc .ring{animation:none}}</style>`);
+const mmss=s=>s<60?s+'초':Math.floor(s/60)+'분 '+(s%60)+'초',hhmm=t=>new Date(t*1000).toTimeString().slice(0,5);
+const STAGE=p=>p<8?'접수됨':p<35?'장면을 분석하는 중':p<70?'움직임을 만드는 중':p<92?'목소리와 입 모양을 맞추는 중':'마무리하는 중';
+async function loadLive(){if(lvBusy||!skey()||document.hidden)return;lvBusy=true;try{const r=await gapi('GET','?tasks=1');r.skew=Date.now()/1000-r.now;LV=r;lvAt=Date.now();drawLive(true)}catch(e){}finally{lvBusy=false}}
+function drawLive(full){const g=$('#gal');if(route.v!=='create'||!g)return;let box=$('#lv');
+  if(!box){box=document.createElement('div');box.id='lv';const sec=g.previousElementSibling;sec.parentNode.insertBefore(box,sec);full=true}
+  if(!skey()){box.innerHTML='';return}if(!LV)return;
+  const now=Date.now()/1000-LV.skew,run=LV.items.filter(t=>t.status==='running'||t.status==='queued'),done=LV.items.filter(t=>t.status==='succeeded'&&t.url&&now-t.end<6*3600).slice(0,run.length?8-Math.min(4,run.length):8),bad=LV.items.filter(t=>['failed','expired'].includes(t.status)&&now-t.end<1800).slice(0,2);
+  const pct=t=>Math.max(2,Math.min(96,Math.round((now-t.at)/150*100)));
+  if(!full){for(const t of run){const c=document.getElementById('lv-'+t.id);if(!c)continue;const p=pct(t);c.querySelector('.pc').textContent=p+'%';c.querySelector('.st').textContent=STAGE(p)+' · '+mmss(Math.max(0,Math.round(now-t.at)));c.querySelector('.bar i').style.width=p+'%'}return}
+  if(!run.length&&!done.length&&!bad.length){box.innerHTML='';return}
+  const keep={};box.querySelectorAll('video').forEach(v=>keep[v.dataset.id]=v);
+  box.innerHTML=`<div class="sec"><div><h3>제작 현황</h3><p>${run.length?`<span class="dot run" style="display:inline-block;margin-right:7px"></span>지금 <b style="color:var(--ink)">${run.length}개</b>를 만들고 있습니다 · `:''}최근 6시간에 완성 ${LV.items.filter(t=>t.status==='succeeded'&&now-t.end<6*3600).length}개 · 이 계정의 모든 작업이 보입니다</p></div></div><div class="gal">`+
+   run.map(t=>{const p=pct(t);return `<div class="lvc run" id="lv-${t.id}" role="status"><div class="mid"><div class="ring"></div><div class="pc">${p}%</div><div class="st">${STAGE(p)} · ${mmss(Math.max(0,Math.round(now-t.at)))}</div></div><div class="bar"><i style="width:${p}%"></i></div></div>`}).join('')+
+   bad.map(t=>`<div class="lvc fail"><div class="mid">생성 실패 · ${hhmm(t.at+LV.skew)}</div></div>`).join('')+
+   done.map(t=>`<button class="lvc" data-lv="${t.id}" aria-label="${hhmm(t.end+LV.skew)}에 완성된 ${t.sec}초 영상 열기"><span data-slot="${t.id}"></span>${now-t.end<180?'<span class="new">방금 완성</span>':''}<div class="cap"><span class="dot ok"></span>${hhmm(t.end+LV.skew)} 완성 · ${t.sec}초 · ${mmss(Math.max(0,t.end-t.at))} 걸림</div></button>`).join('')+'</div>';
+  for(const t of done){const slot=box.querySelector(`[data-slot="${t.id}"]`);let v=keep[t.id];if(!v){v=document.createElement('video');v.dataset.id=t.id;v.muted=true;v.playsInline=true;v.preload='metadata';v.src=t.url+'#t=0.1'}slot.replaceWith(v)}
+  box.querySelectorAll('[data-lv]').forEach(b=>{const t=LV.items.find(x=>x.id===b.dataset.lv);b.onclick=()=>showClip({url:t.url,line:hhmm(t.end+LV.skew)+'에 완성된 영상 · '+t.sec+'초'});b.onmouseenter=()=>{const v=b.querySelector('video');v&&v.play().catch(()=>{})};b.onmouseleave=()=>{const v=b.querySelector('video');if(v){v.pause();v.currentTime=.1}}})}
+setInterval(()=>{if(route.v!=='create')return;const busy=LV&&LV.items.some(t=>t.status==='running'||t.status==='queued');
+  if(Date.now()-lvAt>(busy?6000:20000))loadLive();else drawLive(!$('#lv'))},1000);
 
 function toast(t,err){const d=document.createElement('div');d.className='toast'+(err?' err':'');d.textContent=t;$('#toasts').append(d);setTimeout(()=>d.remove(),err?7000:3600)}
 function ask(title,html,fn,okText,wide){$('#dh').textContent=title;$('#db').innerHTML=html;$('#dok').textContent=okText||'확인';$('#dok').hidden=!fn;const d=$('#dlg');d.classList.toggle('wide',!!wide);d.onclose=()=>{const ok=d.returnValue==='ok';d.onclose=null;if(ok&&fn)fn();$('#db').innerHTML=''};d.returnValue='';d.showModal()}

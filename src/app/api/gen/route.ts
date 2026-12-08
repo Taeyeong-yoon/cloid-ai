@@ -90,11 +90,29 @@ async function balance() {
   return v;
 }
 
+// 제작 현황: 이 계정에서 돌아가는 작업과 방금 끝난 작업(어디서 시작했든). 화면이 살아 있게 보이도록 5초마다 새로 읽는다.
+let taskCache: { at: number; v: any } | null = null;
+async function tasks() {
+  if (taskCache && Date.now() - taskCache.at < 5_000) return taskCache.v;
+  const { ok, j } = await ark("GET", "/contents/generations/tasks?page_num=1&page_size=24");
+  if (!ok) throw new Error("제작 현황을 읽지 못했습니다");
+  const items = ((j.items || []) as any[]).map((t) => ({
+    id: t.id, status: t.status, at: t.created_at || 0, end: t.updated_at || 0, sec: t.duration || 0,
+    url: t.status === "succeeded" ? t.content?.video_url || null : null,
+  }));
+  const v = { now: Math.floor(Date.now() / 1000), total: j.total || items.length, items };
+  taskCache = { at: Date.now(), v };
+  return v;
+}
+
 export async function GET(req: NextRequest) {
   const g = await guard(req);
   if (g) return g;
   if (req.nextUrl.searchParams.get("balance")) {
     try { return NextResponse.json(await balance()); } catch (e: any) { return bad(e.message || "잔액을 계산하지 못했습니다", 502); }
+  }
+  if (req.nextUrl.searchParams.get("tasks")) {
+    try { return NextResponse.json(await tasks()); } catch (e: any) { return bad(e.message || "제작 현황을 읽지 못했습니다", 502); }
   }
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ ok: true });
