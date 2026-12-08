@@ -205,7 +205,7 @@ dialog::backdrop{background:rgba(4,4,8,.7)}
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const ST={none:'영상 없음',ok:'대사 일치',mismatch:'대사 불일치',korean:'한국말 섞임',unchecked:'검사 전'};
-const KIND={generate:'영상 생성',check:'받아쓰기 검사',import:'가져오기',preview:'미리보기 만들기',translate:'언어판 초안',quick:'단건 생성'};
+const KIND={generate:'영상 생성',check:'받아쓰기 검사',import:'가져오기',preview:'미리보기 만들기',translate:'언어판 초안',quick:'영상 생성'};
 const JS={wait:'대기',run:'진행 중',done:'완료',fail:'실패'};
 const SPARK='<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M12 2l2.200 6.300L20.500 10l-6.300 2.200L12 18.500l-2.200-6.300L3.500 10l6.300-1.700z"/></svg>';
 let O=null,E=null,sel=null,picked=new Set(),filter='all',route={v:'create'},jobs=[],jobSig='',playAll=false,LIBR=[],frame=null,q='';
@@ -224,34 +224,64 @@ function unlock(){ask('전용 비밀번호','<p>영상 생성은 전용 비밀�
   try{await gapi('GET','',null,v);localStorage.setItem(SK,v);toast('확인됐습니다. 생성 버튼을 다시 눌러 주세요')}catch(e){toast(e.message,true)}},'확인')}
 function showClip(c){ask(c.line,`<video src="${c.url}" controls autoplay playsinline style="width:100%;border-radius:3px"></video><p style="margin-top:10px">만든 영상은 하루쯤 뒤에 주소가 사라집니다. <a href="${c.url}" target="_blank" rel="noopener" download style="color:var(--ink);text-decoration:underline">지금 내려받기</a></p>`,null,null,true)}
 const myLib=()=>ld(LL).filter(c=>Date.now()-c.at<23*3600*1000);
+const Q=[];let pumping=false;
+const upd=(id,patch)=>{const js=ld(LJ),j=js.find(x=>x.id===id);if(j){Object.assign(j,patch);sv(LJ,js)}};
+sv(LJ,ld(LJ).map(j=>j.state==='wait'?{...j,state:'fail',msg:'창을 닫아 보내지 못했습니다'}:j));
+const autoSec=(t,l)=>Math.max(4,Math.min(15,Math.ceil(t.replace(/[\s　、。，,.？?！!「」]/g,'').length*(l==='zh'?.24:l==='ja'?.17:l==='en'?.075:.2)+2.6)));
+function enqueue(items){const js=ld(LJ),at=new Date().toTimeString().slice(0,5);for(const it of items){const jid='w'+Math.random().toString(36).slice(2,10);Q.push({jid,n:0,...it});js.push({id:jid,at,ep:'library',lang:it.lang,no:0,kind:'quick',state:'wait',msg:'차례를 기다리는 중',tries:1,line:it.line,sec:it.sec,poster:it.poster,t0:0})}sv(LJ,js.slice(-40));pump()}
+async function pump(){if(pumping)return;pumping=true;try{for(;;){if(!Q.length||ld(LJ).filter(j=>j.state==='run').length>=3)break;const it=Q[0];
+    if(!ld(LJ).some(j=>j.id===it.jid&&j.state==='wait')){Q.shift();continue}
+    let r;try{r=await gapi('POST','',{image:it.image,line:it.line,lang:it.lang,sec:it.sec})}catch(e){
+      if(/비밀번호|잠겼/.test(e.message)){for(const x of Q.splice(0))upd(x.jid,{state:'fail',msg:e.message});toast(e.message,true);if(/맞지/.test(e.message))unlock();break}
+      if(/concurr|rate|limit|too many|busy/i.test(e.message)&&++it.n<60)break;
+      Q.shift();upd(it.jid,{state:'fail',msg:e.message});continue}
+    Q.shift();upd(it.jid,{id:r.id,state:'run',msg:'접수됨 · '+it.sec+'초',t0:Date.now()})}}finally{pumping=false}}
+function batch(){if(!skey())return unlock();
+  ask('여러 개 한꺼번에 만들기',`<p>대사를 한 줄에 하나씩 적어 주세요(20줄까지). 그림은 올린 순서대로 줄과 짝이 되고, 그림이 모자라면 마지막 그림을 이어서 씁니다. 그림을 올리지 않으면 만들기 화면에서 골라 둔 그림을 씁니다. 한 번에 3개씩 차례로 만들며, 이 창을 닫으면 아직 보내지 않은 것은 멈춥니다.</p>
+   <textarea id="bl" class="f" style="min-height:150px;margin-top:10px;font-size:15px" aria-label="대사 여러 줄" placeholder="첫째 줄 대사&#10;둘째 줄 대사"></textarea>
+   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center"><select id="bg" class="f" style="width:auto" aria-label="언어">${Object.entries(O.langs).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select>
+   <select id="bs" class="f" style="width:auto" aria-label="길이"><option value="0">길이 자동</option>${[5,6,8,10,12,15].map(n=>`<option value="${n}">${n}초</option>`).join('')}</select>
+   <input type="file" id="bf" class="f" accept="image/jpeg,image/png,image/webp" multiple aria-label="첫 장면 그림 여러 장" style="flex:1;min-width:220px"></div>
+   <p id="be" style="margin-top:12px;color:var(--ink)"></p>`,()=>{
+    const lines=$('#bl').value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,20),lang=$('#bg').value,fx=+$('#bs').value,files=[...$('#bf').files];
+    if(!lines.length)return toast('대사를 한 줄 이상 적어 주세요',true);
+    if(!files.length&&!frame)return toast('그림을 올리거나, 만들기 화면에서 그림을 먼저 골라 주세요',true);
+    (async()=>{try{toast('그림을 준비하는 중입니다');const srcs=[];
+      if(files.length)for(const f of files.slice(0,20))srcs.push(await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('그림을 읽지 못했습니다'));r.readAsDataURL(f)}));else srcs.push(frame.data||frame.thumb);
+      const big=[],small=[];for(const x of srcs){big.push(await shrink(x,1280,.9));small.push(await shrink(x,360,.72))}
+      enqueue(lines.map((line,i)=>{const k=Math.min(i,big.length-1);return{image:big[k],poster:small[k],line,lang,sec:fx||autoSec(line,lang)}}));
+      toast(lines.length+'개를 작업에 넣었습니다');go('jobs');tick(true)}catch(e){toast(e.message,true)}})()},'생성 시작',true);
+  const est=()=>{const ls=$('#bl').value.split('\n').map(x=>x.trim()).filter(Boolean).slice(0,20),fx=+$('#bs').value,l=$('#bg').value,sec=ls.reduce((a,t)=>a+(fx||autoSec(t,l)),0),usd=sec*O.settings.price_per_sec_usd;
+    $('#be').textContent=ls.length?`${ls.length}개 · 합계 ${sec}초 · 약 ${usd.toFixed(2)}달러(${won(usd*O.settings.krw_per_usd)}) · 그림 ${$('#bf').files.length||(frame?'골라 둔 1':0)}장`:'대사를 적으면 예상 금액이 나옵니다'};
+  $('#bl').oninput=$('#bs').onchange=$('#bg').onchange=$('#bf').onchange=est;est()}
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#bBatch'))batch()});
 async function get(u){const p=new URL(u,location.origin),k=p.pathname;
   if(k==='/api/episodes')return D.overview;
   if(k==='/api/episode'){const e=D.eps[p.searchParams.get('lang')];if(!e)throw new Error('없는 언어판입니다');return e}
   if(k==='/api/library')return{items:myLib().concat(D.library)};
   if(k==='/api/scenes')return{scenes:D.scenes};
-  if(k==='/api/jobs'){const js=ld(LJ);let ch=false,fresh=null;
-    for(const j of js){if(j.state!=='run')continue;
-      if(Date.now()-j.t0>25*60*1000){j.state='fail';j.msg='25분 안에 끝나지 않았습니다';ch=true;continue}
-      if(j.next&&Date.now()<j.next)continue;j.next=Date.now()+8000;
+  if(k==='/api/jobs'){let fresh=null;
+    for(const j of ld(LJ)){if(j.state!=='run')continue;
+      if(Date.now()-j.t0>25*60*1000){upd(j.id,{state:'fail',msg:'25분 안에 끝나지 않았습니다'});continue}
+      if(j.next&&Date.now()<j.next)continue;upd(j.id,{next:Date.now()+8000});
       try{const r=await gapi('GET','?id='+encodeURIComponent(j.id));
-        if(r.status==='succeeded'&&r.url){j.state='done';j.msg='완성';ch=true;fresh={url:r.url,poster:j.poster,line:j.line,lang:j.lang,sec:j.sec,tag:'내가 만든 영상',at:Date.now()};sv(LL,[fresh].concat(myLib()).slice(0,24))}
-        else if(['failed','cancelled','expired'].includes(r.status)){j.state='fail';j.msg=r.error||'생성 실패';ch=true}
-        else{j.msg='생성 중 · '+Math.round((Date.now()-j.t0)/1000)+'초 경과';ch=true}
-      }catch(e){if(/비밀번호|잠겼/.test(e.message)){j.state='fail';j.msg=e.message;ch=true}}}
-    if(ch)sv(LJ,js);
-    if(fresh)setTimeout(()=>{if(route.v==='create'){const t=($('#ln')||{}).value||'';create($('#view')).then(()=>{if($('#ln'))$('#ln').value=t})}if(!$('#dlg').open)showClip(fresh)},400);
-    return{jobs:js.map(({poster,...r})=>r)}}
+        if(r.status==='succeeded'&&r.url){upd(j.id,{state:'done',msg:'완성'});fresh={url:r.url,poster:j.poster,line:j.line,lang:j.lang,sec:j.sec,tag:'내가 만든 영상',at:Date.now()};sv(LL,[fresh].concat(myLib()).slice(0,40))}
+        else if(['failed','cancelled','expired'].includes(r.status))upd(j.id,{state:'fail',msg:r.error||'생성 실패'});
+        else upd(j.id,{msg:'생성 중 · '+Math.round((Date.now()-j.t0)/1000)+'초 경과'})
+      }catch(e){if(/비밀번호|잠겼/.test(e.message))upd(j.id,{state:'fail',msg:e.message})}}
+    pump();
+    if(fresh)setTimeout(()=>{if(route.v==='create'){const t=($('#ln')||{}).value||'';create($('#view')).then(()=>{if($('#ln'))$('#ln').value=t})}if(!$('#dlg').open&&!Q.length&&!ld(LJ).some(j=>j.state==='run'))showClip(fresh)},400);
+    return{jobs:ld(LJ).map(({poster,next,...r})=>r)}}
   return{}}
 async function post(u,b){
-  if(u==='/api/job/clear'){sv(LJ,ld(LJ).filter(j=>j.state==='run'));return{ok:1}}
-  if(u!=='/api/quick'){toast('이 기능은 PC 스튜디오에서 씁니다. 여기서는 그림 한 장과 대사 한 줄로 영상을 만들 수 있습니다');return null}
+  if(u==='/api/job/clear'){sv(LJ,ld(LJ).filter(j=>j.state==='run'||j.state==='wait'));return{ok:1}}
+  if(u==='/api/job/cancel'){const i=Q.findIndex(x=>x.jid===b.id);if(i>=0)Q.splice(i,1);sv(LJ,ld(LJ).filter(j=>j.id!==b.id));return{ok:1}}
+  if(u!=='/api/quick'){toast('이 기능은 PC 스튜디오에서 씁니다. 여기서는 그림과 대사로 영상을 만들 수 있습니다');return null}
   if(!skey()){unlock();return null}
   try{let src=b.image;if(!src){const s=D.scenes.find(x=>x.name===b.scene[1]);src=s&&s.thumb}
     if(!src)throw new Error('첫 장면 그림을 다시 골라 주세요');
-    const img=await shrink(src,1280,.9),poster=await shrink(src,360,.72);
-    const r=await gapi('POST','',{image:img,line:b.line,lang:b.lang,sec:b.sec});
-    const js=ld(LJ);js.push({id:r.id,at:new Date().toTimeString().slice(0,5),ep:'library',lang:b.lang,no:0,kind:'quick',state:'run',msg:'접수됨 · '+b.sec+'초',tries:1,line:b.line.trim(),sec:b.sec,poster,t0:Date.now()});sv(LJ,js.slice(-20));return r}
-  catch(e){toast(e.message,true);if(/비밀번호가 맞지/.test(e.message))unlock();return null}}
+    enqueue([{image:await shrink(src,1280,.9),poster:await shrink(src,360,.72),line:b.line.trim(),lang:b.lang,sec:b.sec}]);return{ok:1}}
+  catch(e){toast(e.message,true);return null}}
 
 function toast(t,err){const d=document.createElement('div');d.className='toast'+(err?' err':'');d.textContent=t;$('#toasts').append(d);setTimeout(()=>d.remove(),err?7000:3600)}
 function ask(title,html,fn,okText,wide){$('#dh').textContent=title;$('#db').innerHTML=html;$('#dok').textContent=okText||'확인';$('#dok').hidden=!fn;const d=$('#dlg');d.classList.toggle('wide',!!wide);d.onclose=()=>{const ok=d.returnValue==='ok';d.onclose=null;if(ok&&fn)fn();$('#db').innerHTML=''};d.returnValue='';d.showModal()}
@@ -282,7 +312,7 @@ async function create(V){const s=O.settings;
       </div></div></div></div>
    <div class="hint"><span class="dot ${O.hasKey?'ok':'unchecked'}"></span>${O.hasKey?'생성에는 전용 비밀번호가 필요합니다. 영상 하나에 2~3분이 걸리고, 만든 영상은 하루 안에 내려받아 주세요.':'모델 연결 전입니다. 설정에서 API 키를 연결하면 생성 버튼이 켜집니다. 그 전에도 프로젝트 검사와 미리보기는 쓸 수 있습니다.'}</div>
    <div class="modes">
-    <button class="mode" data-go2="projects"><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.500l5 2.500-5 2.500z"/></svg>편 일괄 제작</b><span>16문항을 한 번에 만들고 검증합니다</span></button>
+    <button class="mode" id="bBatch"><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.500l5 2.500-5 2.500z"/></svg>여러 개 한꺼번에</b><span>대사 여러 줄을 넣으면 3개씩 차례로 만듭니다</span></button>
     <button class="mode" data-go2="projects"><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.500 3 14.500 0 18M12 3c-3 3.500-3 14.500 0 18"/></svg>다른 언어판</b><span>일본어판에서 중국어·영어·한국어판으로</span></button>
     <button class="mode" data-go2="jobs"><b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>작업 현황</b><span>돌아가는 생성과 검사를 봅니다</span></button>
    </div></section>
