@@ -64,9 +64,38 @@ async function ark(method: string, path: string, body?: unknown) {
 
 const reason = (j: any) => String(j?.error?.message || j?.error?.code || "").replace(/Request id:.*$/i, "").trim().slice(0, 200);
 
+// 잔액(계산값): 기준 잔액 − 기준 시각 뒤에 완성된 영상의 토큰 × 단가. BytePlus에 잔액을 읽는 공개 API가 없어 작업 기록으로 센다.
+let balCache: { at: number; v: any } | null = null;
+async function balance() {
+  if (balCache && Date.now() - balCache.at < 15_000) return balCache.v;
+  const base = Number(process.env.STUDIO_BASE_USD || 0);
+  const since = Number(process.env.STUDIO_BASE_AT || 0);
+  const rate = Number(process.env.STUDIO_USD_PER_KTOKEN || 0.01179);
+  let tokens = 0, clips = 0, sec = 0, done = false;
+  for (let page = 1; page <= 20 && !done; page++) {
+    const { ok, j } = await ark("GET", `/contents/generations/tasks?page_num=${page}&page_size=100&filter.status=succeeded`);
+    if (!ok) throw new Error("사용 기록을 읽지 못했습니다");
+    const items: any[] = j.items || [];
+    for (const t of items) {
+      if (t.status !== "succeeded") continue;
+      if ((t.created_at || 0) <= since) { done = true; continue; }
+      tokens += t.usage?.total_tokens || 0; clips++; sec += t.duration || 0;
+    }
+    if (items.length < 100) done = true;
+  }
+  const used = (tokens / 1000) * rate;
+  const v = { usd: Math.round((base - used) * 100) / 100, used: Math.round(used * 100) / 100, clips, sec,
+              perSec: sec ? Math.round((used / sec) * 1000) / 1000 : 0.256, since };
+  balCache = { at: Date.now(), v };
+  return v;
+}
+
 export async function GET(req: NextRequest) {
   const g = await guard(req);
   if (g) return g;
+  if (req.nextUrl.searchParams.get("balance")) {
+    try { return NextResponse.json(await balance()); } catch (e: any) { return bad(e.message || "잔액을 계산하지 못했습니다", 502); }
+  }
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return NextResponse.json({ ok: true });
   if (!/^cgt-[\w-]{6,80}$/.test(id)) return bad("작업 번호가 올바르지 않습니다", 400);
@@ -110,5 +139,6 @@ export async function POST(req: NextRequest) {
     watermark: false,
   });
   if (!ok || !j.id) return bad("생성 요청이 거절됐습니다: " + (reason(j) || "알 수 없는 이유"), 502);
+  balCache = null;
   return NextResponse.json({ id: j.id, sec });
 }
