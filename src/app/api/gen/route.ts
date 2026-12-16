@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHash, timingSafeEqual } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 
 // 스튜디오 단건 생성: 그림(첫 장면) + 대사 한 줄 → BytePlus ModelArk(Seedance)로 말하는 영상.
 // 두 가지로 쓴다. (1) 쓰는 사람이 자기 BytePlus API 키를 x-ark-key로 보내면 그 키로 만들고 요금도 그 사람 계정에서 나간다.
@@ -95,6 +95,35 @@ const reason = (j: any) => String(j?.error?.message || j?.error?.code || "").rep
 
 // 잔액(계산값): 기준 잔액 − 기준 시각 뒤에 완성된 영상의 토큰 × 단가. BytePlus에 잔액을 읽는 공개 API가 없어 작업 기록으로 센다.
 let balCache: { at: number; v: any } | null = null;
+// 실제 잔액: BytePlus 청구 API(QueryBalanceAcct). 영상용 API 키로는 안 되고 Access Key와 Secret Key로 서명해야 한다.
+// 조회 권한(BillingCenterReadOnlyAccess)만 가진 보조 계정 키를 쓴다. 받은 키는 저장하지도 기록하지도 않는다.
+async function realBalance(ak: string, sk: string): Promise<number> {
+  const host = "open.byteplusapi.com", region = "ap-southeast-1", service = "billing";
+  const q = "Action=QueryBalanceAcct&Version=2022-01-01";
+  const xdate = new Date().toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const d = xdate.slice(0, 8);
+  const body = "{}";
+  const ph = createHash("sha256").update(body).digest("hex");
+  const hdr: Record<string, string> = { "content-type": "application/json", host, "x-content-sha256": ph, "x-date": xdate };
+  const names = Object.keys(hdr).sort();
+  const canon = ["POST", "/", q, names.map((k) => `${k}:${hdr[k]}\n`).join(""), names.join(";"), ph].join("\n");
+  const scope = `${d}/${region}/${service}/request`;
+  const sts = ["HMAC-SHA256", xdate, scope, createHash("sha256").update(canon).digest("hex")].join("\n");
+  const hm = (k: Buffer | string, m: string) => createHmac("sha256", k).update(m).digest();
+  const sig = createHmac("sha256", hm(hm(hm(hm(sk, d), region), service), "request")).update(sts).digest("hex");
+  const r = await fetch(`https://${host}/?${q}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Content-Sha256": ph, "X-Date": xdate,
+               Authorization: `HMAC-SHA256 Credential=${ak}/${scope}, SignedHeaders=${names.join(";")}, Signature=${sig}` },
+    body, cache: "no-store",
+  });
+  let j: any = {};
+  try { j = await r.json(); } catch {}
+  const v = Number(j?.Result?.AvailableBalance);
+  if (!r.ok || !Number.isFinite(v)) throw new Error(String(j?.ResponseMetadata?.Error?.Code || r.status));
+  return Math.round(v * 100) / 100;
+}
+
 // own: 본인 키. 기준 잔액과 기준 시각은 그 사람 브라우저가 들고 있고(base, since), 저장해 두지 않는다.
 async function balance(key: string, own?: { base: number; since: number }) {
   if (!own && balCache && Date.now() - balCache.at < 15_000) return balCache.v;
@@ -117,6 +146,11 @@ async function balance(key: string, own?: { base: number; since: number }) {
   const v = { usd: Math.round((base - used) * 100) / 100, used: Math.round(used * 100) / 100, clips, sec,
               perSec: sec ? Math.round((used / sec) * 1000) / 1000 : 0.256, since };
   if (own) return { ...v, own: true };
+  // 운영자: 서버에 조회용 키가 있으면 계산값 대신 BytePlus의 실제 잔액을 쓴다.
+  const ak = process.env.BYTEPLUS_AK, sk = process.env.BYTEPLUS_SK;
+  if (ak && sk) {
+    try { v.usd = await realBalance(ak, sk); (v as any).real = true; } catch {}
+  }
   balCache = { at: Date.now(), v };
   return v;
 }
@@ -146,6 +180,14 @@ export async function GET(req: NextRequest) {
       const q = req.nextUrl.searchParams;
       const base = Math.max(0, Math.min(1e6, Number(q.get("base")) || 0));
       const since = Math.max(0, Math.floor(Number(q.get("since")) || 0));
+      const ak = (req.headers.get("x-bp-ak") || "").trim(), sk = (req.headers.get("x-bp-sk") || "").trim();
+      if (ak || sk) {
+        if (!/^[A-Za-z0-9]{16,80}$/.test(ak) || !/^[A-Za-z0-9+/=]{16,120}$/.test(sk))
+          return bad("잔액 조회 키 모양이 올바르지 않습니다", 400);
+        try { return NextResponse.json({ own: true, real: true, usd: await realBalance(ak, sk) }); } catch (e: any) {
+          return bad("잔액 조회 키로 잔액을 읽지 못했습니다. 키와 권한(BillingCenterReadOnlyAccess)을 확인해 주세요 (" + String(e.message).slice(0, 60) + ")", 400);
+        }
+      }
       try { return NextResponse.json(await balance(w.key, { base, since })); } catch (e: any) {
         return denied(w, e.status || 0, e.j) || bad(e.message || "잔액을 계산하지 못했습니다", 502);
       }
