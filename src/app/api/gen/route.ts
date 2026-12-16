@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHash, timingSafeEqual } from "crypto";
 
 // 스튜디오 단건 생성: 그림(첫 장면) + 대사 한 줄 → BytePlus ModelArk(Seedance)로 말하는 영상.
-// 전용 비밀번호(x-studio-key)가 맞아야만 움직인다. 키와 비밀번호는 Vercel 환경 변수에만 둔다.
+// 두 가지로 쓴다. (1) 쓰는 사람이 자기 BytePlus API 키를 x-ark-key로 보내면 그 키로 만들고 요금도 그 사람 계정에서 나간다.
+//     그 키는 저장하지도 기록하지도 않고 BytePlus로 넘기기만 한다.
+// (2) 운영자는 전용 비밀번호(x-studio-key)로 서버의 키를 쓴다. 서버 키와 비밀번호는 Vercel 환경 변수에만 둔다.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,32 +28,59 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const sha = (s: string) => createHash("sha256").update(s).digest();
 const bad = (error: string, status: number) => NextResponse.json({ error }, { status });
 
-async function guard(req: NextRequest): Promise<NextResponse | null> {
-  const pw = process.env.STUDIO_PASSWORD;
-  if (!pw || !process.env.BYTEPLUS_API_KEY) return bad("서버 설정이 아직 끝나지 않았습니다", 503);
-  const ip = (req.headers.get("x-forwarded-for") || "?").split(",")[0].trim();
+type Who = { key: string; own: boolean; ip: string };
+const ipOf = (req: NextRequest) => (req.headers.get("x-forwarded-for") || "?").split(",")[0].trim();
+function strike(ip: string) {
+  const f = fails.get(ip);
+  const n = (f?.n || 0) + 1;
+  fails.set(ip, { n, until: n >= 5 ? Date.now() + 600_000 : 0 });
+  if (fails.size > 5000) fails.clear();
+  globalFails.push(Date.now());
+}
+
+async function guard(req: NextRequest): Promise<NextResponse | Who> {
+  const ip = ipOf(req);
   const now = Date.now();
   globalFails = globalFails.filter((t) => now - t < 3600_000);
   const f = fails.get(ip);
   if ((f && f.until > now) || globalFails.length >= 40)
-    return bad("비밀번호를 여러 번 틀려 잠시 잠겼습니다. 10분쯤 뒤에 다시 해 주세요", 429);
+    return bad("여러 번 틀려 잠시 잠겼습니다. 10분쯤 뒤에 다시 해 주세요", 429);
+  // (1) 본인 API 키
+  const own = (req.headers.get("x-ark-key") || "").trim();
+  if (own) {
+    if (!/^[A-Za-z0-9._-]{16,200}$/.test(own)) return bad("API 키가 맞지 않습니다. 키 모양이 올바르지 않습니다", 401);
+    return { key: own, own: true, ip };
+  }
+  // (2) 운영자 비밀번호
+  const pw = process.env.STUDIO_PASSWORD;
+  const server = process.env.BYTEPLUS_API_KEY;
+  if (!pw || !server) return bad("서버 설정이 아직 끝나지 않았습니다", 503);
   const given = req.headers.get("x-studio-key") || "";
   if (given && timingSafeEqual(sha(given), sha(pw))) {
     fails.delete(ip);
-    return null;
+    return { key: server, own: false, ip };
   }
-  const n = (f?.n || 0) + 1;
-  fails.set(ip, { n, until: n >= 5 ? now + 600_000 : 0 });
-  if (fails.size > 5000) fails.clear();
-  globalFails.push(now);
+  strike(ip);
   await sleep(1200);
   return bad("비밀번호가 맞지 않습니다", 401);
 }
 
-async function ark(method: string, path: string, body?: unknown) {
+// 본인 키로 BytePlus가 거절했을 때: 키가 틀렸는지, 모델을 아직 켜지 않았는지 알려 준다.
+function denied(w: Who, status: number, j: any): NextResponse | null {
+  if (!w.own) return null;
+  if (status === 401) {
+    strike(w.ip);
+    return bad("API 키가 맞지 않습니다. BytePlus ModelArk에서 만든 키인지 확인해 주세요", 401);
+  }
+  if (status === 403 || status === 404)
+    return bad("이 키로는 영상 모델을 쓸 수 없습니다. BytePlus ModelArk에서 Seedance 모델을 켰는지 확인해 주세요. " + reason(j), 502);
+  return null;
+}
+
+async function ark(key: string, method: string, path: string, body?: unknown) {
   const r = await fetch(BASE + path, {
     method,
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + process.env.BYTEPLUS_API_KEY },
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store",
   });
@@ -66,14 +95,14 @@ const reason = (j: any) => String(j?.error?.message || j?.error?.code || "").rep
 
 // 잔액(계산값): 기준 잔액 − 기준 시각 뒤에 완성된 영상의 토큰 × 단가. BytePlus에 잔액을 읽는 공개 API가 없어 작업 기록으로 센다.
 let balCache: { at: number; v: any } | null = null;
-async function balance() {
+async function balance(key: string) {
   if (balCache && Date.now() - balCache.at < 15_000) return balCache.v;
   const base = Number(process.env.STUDIO_BASE_USD || 0);
   const since = Number(process.env.STUDIO_BASE_AT || 0);
   const rate = Number(process.env.STUDIO_USD_PER_KTOKEN || 0.01179);
   let tokens = 0, clips = 0, sec = 0, done = false;
   for (let page = 1; page <= 20 && !done; page++) {
-    const { ok, j } = await ark("GET", `/contents/generations/tasks?page_num=${page}&page_size=100&filter.status=succeeded`);
+    const { ok, j } = await ark(key, "GET", `/contents/generations/tasks?page_num=${page}&page_size=100&filter.status=succeeded`);
     if (!ok) throw new Error("사용 기록을 읽지 못했습니다");
     const items: any[] = j.items || [];
     for (const t of items) {
@@ -92,33 +121,45 @@ async function balance() {
 
 // 제작 현황: 이 계정에서 돌아가는 작업과 방금 끝난 작업(어디서 시작했든). 화면이 살아 있게 보이도록 5초마다 새로 읽는다.
 let taskCache: { at: number; v: any } | null = null;
-async function tasks() {
-  if (taskCache && Date.now() - taskCache.at < 5_000) return taskCache.v;
-  const { ok, j } = await ark("GET", "/contents/generations/tasks?page_num=1&page_size=24");
-  if (!ok) throw new Error("제작 현황을 읽지 못했습니다");
+async function tasks(w: Who) {
+  // 본인 키로 온 요청은 남의 목록과 섞이지 않게 저장해 두지 않는다.
+  if (!w.own && taskCache && Date.now() - taskCache.at < 5_000) return taskCache.v;
+  const { ok, status, j } = await ark(w.key, "GET", "/contents/generations/tasks?page_num=1&page_size=24");
+  if (!ok) throw Object.assign(new Error("제작 현황을 읽지 못했습니다"), { status, j });
   const items = ((j.items || []) as any[]).map((t) => ({
     id: t.id, status: t.status, at: t.created_at || 0, end: t.updated_at || 0, sec: t.duration || 0,
     url: t.status === "succeeded" ? t.content?.video_url || null : null,
   }));
   const v = { now: Math.floor(Date.now() / 1000), total: j.total || items.length, items };
-  taskCache = { at: Date.now(), v };
+  if (!w.own) taskCache = { at: Date.now(), v };
   return v;
 }
 
 export async function GET(req: NextRequest) {
-  const g = await guard(req);
-  if (g) return g;
+  const w = await guard(req);
+  if (w instanceof NextResponse) return w;
   if (req.nextUrl.searchParams.get("balance")) {
-    try { return NextResponse.json(await balance()); } catch (e: any) { return bad(e.message || "잔액을 계산하지 못했습니다", 502); }
+    // 본인 키: 잔액은 그 사람 BytePlus 계정에 있고 읽는 공개 API가 없어 보여 주지 않는다.
+    if (w.own) return NextResponse.json({ own: true });
+    try { return NextResponse.json(await balance(w.key)); } catch (e: any) { return bad(e.message || "잔액을 계산하지 못했습니다", 502); }
   }
   if (req.nextUrl.searchParams.get("tasks")) {
-    try { return NextResponse.json(await tasks()); } catch (e: any) { return bad(e.message || "제작 현황을 읽지 못했습니다", 502); }
+    try { return NextResponse.json(await tasks(w)); } catch (e: any) {
+      return denied(w, e.status || 0, e.j) || bad(e.message || "제작 현황을 읽지 못했습니다", 502);
+    }
   }
   const id = req.nextUrl.searchParams.get("id");
-  if (!id) return NextResponse.json({ ok: true });
+  if (!id) {
+    // 키 확인: 본인 키는 BytePlus에 한 번 물어 맞는 키인지 본다(요금 없음).
+    if (w.own) {
+      const { ok, status, j } = await ark(w.key, "GET", "/contents/generations/tasks?page_num=1&page_size=1");
+      if (!ok) return denied(w, status, j) || bad("키를 확인하지 못했습니다: " + (reason(j) || status), 502);
+    }
+    return NextResponse.json({ ok: true, own: w.own });
+  }
   if (!/^cgt-[\w-]{6,80}$/.test(id)) return bad("작업 번호가 올바르지 않습니다", 400);
-  const { ok, j } = await ark("GET", "/contents/generations/tasks/" + id);
-  if (!ok) return bad("상태를 읽지 못했습니다: " + reason(j), 502);
+  const { ok, status, j } = await ark(w.key, "GET", "/contents/generations/tasks/" + id);
+  if (!ok) return denied(w, status, j) || bad("상태를 읽지 못했습니다: " + reason(j), 502);
   return NextResponse.json({
     status: j.status,
     url: j.status === "succeeded" ? j.content?.video_url || null : null,
@@ -128,8 +169,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const g = await guard(req);
-  if (g) return g;
+  const w = await guard(req);
+  if (w instanceof NextResponse) return w;
   let b: any;
   try {
     b = await req.json();
@@ -145,7 +186,7 @@ export async function POST(req: NextRequest) {
   if (!TEMPLATES[lang]) return bad("지원하지 않는 언어입니다", 400);
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)) return bad("첫 장면 그림이 올바르지 않습니다", 400);
   if (image.length > 4_000_000) return bad("그림이 너무 큽니다", 413);
-  const { ok, j } = await ark("POST", "/contents/generations/tasks", {
+  const { ok, status, j } = await ark(w.key, "POST", "/contents/generations/tasks", {
     model: MODEL,
     content: [
       { type: "text", text: TEMPLATES[lang].replace("{line}", line) },
@@ -156,7 +197,7 @@ export async function POST(req: NextRequest) {
     generate_audio: true,
     watermark: false,
   });
-  if (!ok || !j.id) return bad("생성 요청이 거절됐습니다: " + (reason(j) || "알 수 없는 이유"), 502);
-  balCache = null;
+  if (!ok || !j.id) return denied(w, status, j) || bad("생성 요청이 거절됐습니다: " + (reason(j) || "알 수 없는 이유"), 502);
+  if (!w.own) balCache = null;
   return NextResponse.json({ id: j.id, sec });
 }
