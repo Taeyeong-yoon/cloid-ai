@@ -230,7 +230,20 @@ function unlock(){ask('내 API 키 넣기',`<p>로그인은 없습니다. BytePl
   const k=(($('#ak')||{}).value||'').trim(),v=($('#pw')||{}).value||'';if(!k&&!v)return;
   try{if(k){await gapi('GET','',null,{'x-ark-key':k});localStorage.setItem(UK,k)}else{await gapi('GET','',null,{'x-studio-key':v});localStorage.setItem(SK,v);localStorage.removeItem(UK)}
     drawKey();loadBal(true);toast('확인됐습니다. 이제 생성할 수 있습니다')}catch(e){toast(e.message,true)}},'확인')}
-function myKey(){const k=ukey();ask('내 API 키',`<p>본인 API 키(끝 4자리 <b>${esc(k.slice(-4))}</b>)로 만들고 있습니다. 요금과 잔액은 본인 BytePlus 계정에서 확인해 주세요.</p><p style="margin-top:8px;font-size:12px"><a href="${TOPUP}" target="_blank" rel="noopener" style="color:var(--ink);text-decoration:underline">잔액 확인·충전하러 가기</a></p>`,()=>{try{localStorage.removeItem(UK)}catch(e){}LV=null;drawKey();loadBal(true);try{drawLive(true)}catch(e){}toast('키를 지웠습니다')},'이 브라우저에서 키 지우기')}
+const UBK='cloid_user_bal';let UB=null,ubAt=0;
+const ubase=()=>{try{const o=JSON.parse(localStorage.getItem(UBK)||'null');return o&&o.k===ukey().slice(-6)?o:null}catch(e){return null}};
+async function loadUB(force){if(!ukey())return;if(!force&&Date.now()-ubAt<30000)return;ubAt=Date.now();const o=ubase();
+  try{UB=await gapi('GET','?balance=1&base='+(o?o.usd:0)+'&since='+(o?o.at:0));UB.set=!!o;drawKey()}catch(e){}}
+function myKey(){const k=ukey(),o=ubase(),r=(typeof O==='object'&&O&&O.settings&&O.settings.krw_per_usd)||1400;
+  const st=UB?(UB.set?`<div class="stats" style="margin:6px 0 14px"><div class="stat"><div class="k">남은 잔액(계산값)</div><div class="v">${UB.usd.toFixed(2)}달러</div><div class="s">${won(UB.usd*r)}</div></div><div class="stat"><div class="k">잔액을 적은 뒤 쓴 금액</div><div class="v">${UB.used.toFixed(2)}달러</div><div class="s">영상 ${UB.clips}개 · ${UB.sec}초</div></div></div>`
+    :`<div class="stats" style="margin:6px 0 14px"><div class="stat"><div class="k">이 키로 최근에 쓴 금액</div><div class="v">${UB.used.toFixed(2)}달러</div><div class="s">영상 ${UB.clips}개 · ${UB.sec}초</div></div></div>`):'';
+  ask('내 API 키와 잔액',`<p>본인 API 키(끝 4자리 <b>${esc(k.slice(-4))}</b>)로 만들고 있습니다.</p>${st}
+<p>BytePlus는 잔액을 밖에서 읽을 수 없습니다. BytePlus 화면에 보이는 <b>지금 잔액</b>을 한 번 적어 두면, 그 뒤에 만든 영상 값을 빼서 여기에 보여 줍니다. 충전한 뒤에는 다시 적어 주세요.</p>
+<input type="number" id="ub" class="f" min="0" step="0.01" inputmode="decimal" placeholder="지금 잔액(달러). 예: 20" aria-label="지금 잔액(달러)" value="" style="margin-top:8px">
+<p style="margin-top:10px;font-size:12px"><a href="${TOPUP}" target="_blank" rel="noopener" style="color:var(--ink);text-decoration:underline">BytePlus에서 잔액 확인·충전</a> · <a href="#" id="kdel" style="color:#ff7a6b;text-decoration:underline">이 브라우저에서 키 지우기</a></p>`,()=>{
+    const v=parseFloat(($('#ub')||{}).value);if(!(v>=0))return;
+    try{localStorage.setItem(UBK,JSON.stringify({k:k.slice(-6),usd:v,at:Math.floor(Date.now()/1000)}))}catch(e){}loadUB(true);toast('잔액을 적어 두었습니다')},'잔액 저장');
+  const d=$('#kdel');if(d)d.onclick=e=>{e.preventDefault();try{localStorage.removeItem(UK);localStorage.removeItem(UBK)}catch(x){}UB=null;LV=null;$('#dlg').close();drawKey();loadBal(true);try{drawLive(true)}catch(x){}toast('키를 지웠습니다')}}
 function showClip(c){ask(c.line,`<video src="${c.url}" controls autoplay playsinline style="width:100%;border-radius:3px"></video><p style="margin-top:10px">만든 영상은 하루쯤 뒤에 주소가 사라집니다. <a href="${c.url}" target="_blank" rel="noopener" download style="color:var(--ink);text-decoration:underline">지금 내려받기</a></p>`,null,null,true)}
 const myLib=()=>ld(LL).filter(c=>Date.now()-c.at<23*3600*1000);
 const Q=[];let pumping=false;
@@ -268,10 +281,10 @@ function batch(){if(!cred())return unlock();
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#bBatch'))batch()});
 let BAL=null,balAt=0;const TOPUP='https://console.byteplus.com/finance/overview';
 function drawKey(){let k=$('#kbtn');const u=ukey();if(!k){k=document.createElement('button');k.id='kbtn';k.className='btn sm';const c=$('#conn');c.parentNode.insertBefore(k,c)}
-  if(u){const b=$('#bal');b&&b.remove();k.style.cssText='display:flex;align-items:center;gap:8px;white-space:nowrap';k.innerHTML='<span class="dot ok"></span>내 키 사용 중';k.onclick=myKey}
+  if(u){const b=$('#bal');b&&b.remove();k.style.cssText='display:flex;align-items:center;gap:8px;white-space:nowrap';const low=UB&&UB.set&&UB.usd<3;k.innerHTML=UB&&UB.set?`<span class="dot ${low?'mismatch':'ok'}"></span>내 키 · 잔액 <b style="color:${low?'#ff7a6b':'var(--ink)'}">${UB.usd.toFixed(2)}달러</b>`:UB?`<span class="dot ok"></span>내 키 · 사용 ${UB.used.toFixed(2)}달러 <b style="color:var(--lime,#c6ff3d)">잔액 적기</b>`:'<span class="dot ok"></span>내 키 사용 중';k.onclick=myKey}
   else if(skey()){k.style.cssText='white-space:nowrap';k.textContent='다른 API 키로 쓰기';k.onclick=unlock}
   else{k.style.cssText='white-space:nowrap;border-color:var(--lime,#c6ff3d);color:var(--lime,#c6ff3d)';k.textContent='API 키 넣기';k.onclick=unlock}}
-async function loadBal(force){drawKey();if(ukey()){BAL=null;return}if(!skey())return;if(!force&&Date.now()-balAt<30000)return;balAt=Date.now();try{BAL=await gapi('GET','?balance=1');drawBal()}catch(e){}}
+async function loadBal(force){drawKey();if(ukey()){BAL=null;return loadUB(force)}if(!skey())return;if(!force&&Date.now()-balAt<30000)return;balAt=Date.now();try{BAL=await gapi('GET','?balance=1');drawBal()}catch(e){}}
 function drawBal(){let b=$('#bal');if(!b){b=document.createElement('button');b.id='bal';b.className='btn sm';b.style.cssText='display:flex;align-items:center;gap:8px;white-space:nowrap';const c=$('#conn');c.parentNode.insertBefore(b,c);b.onclick=()=>ask('잔액과 충전',balHtml(),()=>window.open(TOPUP,'_blank','noopener'),'충전하러 가기')}
   if(!BAL)return;const low=BAL.usd<10;b.innerHTML=`<span class="dot ${low?'mismatch':'ok'}"></span>잔액 <b style="color:${low?'#ff7a6b':'var(--ink)'}">${BAL.usd.toFixed(2)}달러</b><span style="color:var(--mute)">${won(BAL.usd*O.settings.krw_per_usd)}</span>`;b.setAttribute('aria-label','잔액 '+BAL.usd.toFixed(2)+'달러, 눌러서 자세히 보기')}
 function balHtml(){const k=O.settings.krw_per_usd,ps=BAL.perSec||.256,left=Math.max(0,Math.floor(BAL.usd/ps));

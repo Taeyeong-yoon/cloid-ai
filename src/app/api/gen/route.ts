@@ -95,15 +95,16 @@ const reason = (j: any) => String(j?.error?.message || j?.error?.code || "").rep
 
 // 잔액(계산값): 기준 잔액 − 기준 시각 뒤에 완성된 영상의 토큰 × 단가. BytePlus에 잔액을 읽는 공개 API가 없어 작업 기록으로 센다.
 let balCache: { at: number; v: any } | null = null;
-async function balance(key: string) {
-  if (balCache && Date.now() - balCache.at < 15_000) return balCache.v;
-  const base = Number(process.env.STUDIO_BASE_USD || 0);
-  const since = Number(process.env.STUDIO_BASE_AT || 0);
+// own: 본인 키. 기준 잔액과 기준 시각은 그 사람 브라우저가 들고 있고(base, since), 저장해 두지 않는다.
+async function balance(key: string, own?: { base: number; since: number }) {
+  if (!own && balCache && Date.now() - balCache.at < 15_000) return balCache.v;
+  const base = own ? own.base : Number(process.env.STUDIO_BASE_USD || 0);
+  const since = own ? own.since : Number(process.env.STUDIO_BASE_AT || 0);
   const rate = Number(process.env.STUDIO_USD_PER_KTOKEN || 0.01179);
   let tokens = 0, clips = 0, sec = 0, done = false;
   for (let page = 1; page <= 20 && !done; page++) {
-    const { ok, j } = await ark(key, "GET", `/contents/generations/tasks?page_num=${page}&page_size=100&filter.status=succeeded`);
-    if (!ok) throw new Error("사용 기록을 읽지 못했습니다");
+    const { ok, status, j } = await ark(key, "GET", `/contents/generations/tasks?page_num=${page}&page_size=100&filter.status=succeeded`);
+    if (!ok) throw Object.assign(new Error("사용 기록을 읽지 못했습니다"), { status, j });
     const items: any[] = j.items || [];
     for (const t of items) {
       if (t.status !== "succeeded") continue;
@@ -115,6 +116,7 @@ async function balance(key: string) {
   const used = (tokens / 1000) * rate;
   const v = { usd: Math.round((base - used) * 100) / 100, used: Math.round(used * 100) / 100, clips, sec,
               perSec: sec ? Math.round((used / sec) * 1000) / 1000 : 0.256, since };
+  if (own) return { ...v, own: true };
   balCache = { at: Date.now(), v };
   return v;
 }
@@ -139,8 +141,15 @@ export async function GET(req: NextRequest) {
   const w = await guard(req);
   if (w instanceof NextResponse) return w;
   if (req.nextUrl.searchParams.get("balance")) {
-    // 본인 키: 잔액은 그 사람 BytePlus 계정에 있고 읽는 공개 API가 없어 보여 주지 않는다.
-    if (w.own) return NextResponse.json({ own: true });
+    // 본인 키: BytePlus에 잔액을 읽는 공개 API가 없다. 그 사람이 적어 둔 기준 잔액에서 그 뒤에 만든 영상 값을 뺀다.
+    if (w.own) {
+      const q = req.nextUrl.searchParams;
+      const base = Math.max(0, Math.min(1e6, Number(q.get("base")) || 0));
+      const since = Math.max(0, Math.floor(Number(q.get("since")) || 0));
+      try { return NextResponse.json(await balance(w.key, { base, since })); } catch (e: any) {
+        return denied(w, e.status || 0, e.j) || bad(e.message || "잔액을 계산하지 못했습니다", 502);
+      }
+    }
     try { return NextResponse.json(await balance(w.key)); } catch (e: any) { return bad(e.message || "잔액을 계산하지 못했습니다", 502); }
   }
   if (req.nextUrl.searchParams.get("tasks")) {
